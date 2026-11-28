@@ -5,8 +5,14 @@ from narration.duration import LocalDuration
 from narration.rehearsal import preflight_revision
 from proof.alignment import AffineRelation, normalize_candidates
 from proof.gaps import FilmGap
-from proof.planning import ProofDraft
+from proof.planning import ProofDraft, parse_starts
 from screening_runtime import fields, identifier, integer, invalid
+
+
+PROOF_FIELDS = (
+    'version', 'proof_id', 'show_id', 'edition_id', 'segment_id', 'revision_id',
+    'text', 'duration', 'film_total', 'gaps', 'candidates',
+)
 
 
 @dataclass(frozen=True)
@@ -21,6 +27,11 @@ class ProofEnvelope:
     film_total: int
     gaps: tuple[FilmGap, ...]
     candidates: tuple[AffineRelation, ...]
+    starts: tuple[int, int] | None = None
+
+    @property
+    def is_dual(self):
+        return self.starts is not None
 
 
 def freeze_envelope(draft: ProofDraft):
@@ -29,13 +40,13 @@ def freeze_envelope(draft: ProofDraft):
     return ProofEnvelope(
         draft.proof_id, draft.screening.show_id, edition.edition_id,
         revision.segment_id, revision.revision_id, revision.text, revision.duration,
-        edition.timebase.total_beats, draft.gaps, draft.candidates,
+        edition.timebase.total_beats, draft.gaps, draft.candidates, draft.starts,
     )
 
 
 def encode_proof(proof: ProofEnvelope):
-    return {
-        'version': 1,
+    encoded = {
+        'version': 1 if proof.starts is None else 2,
         'proof_id': proof.proof_id,
         'show_id': proof.show_id,
         'edition_id': proof.edition_id,
@@ -47,6 +58,9 @@ def encode_proof(proof: ProofEnvelope):
         'gaps': [[gap.start, gap.end] for gap in proof.gaps],
         'candidates': [candidate.as_dict() for candidate in proof.candidates],
     }
+    if proof.starts is not None:
+        encoded['starts'] = list(proof.starts)
+    return encoded
 
 
 def decode_gaps(raw, timebase):
@@ -67,11 +81,16 @@ def decode_gaps(raw, timebase):
 
 
 def decode_proof(data):
-    fields(
-        data, 'version', 'proof_id', 'show_id', 'edition_id', 'segment_id',
-        'revision_id', 'text', 'duration', 'film_total', 'gaps', 'candidates',
-    )
-    if integer(data['version'], 'version') != 1:
+    if not isinstance(data, dict):
+        raise invalid('proof must be an object')
+    version = integer(data.get('version'), 'version')
+    if version == 1:
+        fields(data, *PROOF_FIELDS)
+        starts = None
+    elif version == 2:
+        fields(data, *PROOF_FIELDS, 'starts')
+        starts = parse_starts(data['starts'])
+    else:
         raise invalid('unsupported proof version')
     reading = preflight_revision(data['text'], data['duration'])
     timebase = FilmTimebase(data['film_total'])
@@ -83,4 +102,5 @@ def decode_proof(data):
         identifier(data['revision_id'], 'revision_id'),
         reading.text, reading.duration, timebase.total_beats,
         decode_gaps(data['gaps'], timebase), normalize_candidates(data['candidates']),
+        starts,
     )

@@ -31,6 +31,7 @@ class SeatShowSnapshot:
     accepted: tuple[ProofEnvelope, ...]
     receipts: tuple[PlayReceipt, ...]
     attempts: tuple[AttemptOutcome, ...]
+    disabled: tuple[tuple[str, int], ...]
 
     def as_dict(self):
         return {
@@ -43,6 +44,9 @@ class SeatShowSnapshot:
             'accepted': [encode_proof(proof) for proof in self.accepted],
             'receipts': [receipt.as_dict() for receipt in self.receipts],
             'attempts': [attempt.as_dict() for attempt in self.attempts],
+            'disabled_starts': [
+                {'proof_id': proof_id, 'local_beat': beat} for proof_id, beat in self.disabled
+            ],
         }
 
 
@@ -69,4 +73,10 @@ def read_show_snapshot(connection, show_id):
            ORDER BY accepted.arrival'''
     )
     attempts = tuple(AttemptOutcome(row['proof_id'], int(row['local_beat']), row['status']) for row in rows)
-    return SeatShowSnapshot(scope, accepted, receipts, attempts)
+    disabled = tuple(
+        (row['proof_id'], row['local_beat'])
+        for row in connection.execute(
+            'SELECT proof_id, local_beat FROM disabled_starts ORDER BY proof_id, local_beat'
+        )
+    )
+    return SeatShowSnapshot(scope, accepted, receipts, attempts, disabled)

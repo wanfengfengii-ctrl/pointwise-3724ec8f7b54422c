@@ -44,4 +44,6 @@
 
 `cue_lab.py` 提供可重开的两端测试环境。`with relayed_pair() as pair` 可通过 `pair.desk` 和 `pair.seat` 发送业务请求。用 `pair.relay.arm(path, "before")` 丢弃发往席端的一次指定 POST，或用 `"after"` 转发并读完返回后才断开，`path` 可用实现中承担相交裁决的请求路径。直接向席端发送的测试请求不经过该转发器。`python3 -B cue_lab.py` 用普通实收业务检验夹具。
 
+本实现让准备端在相交申请时调用席端 `/arbitrate_cue`（本实现的相交裁决路径），由席端持久停用受影响起拍。`/arbitrate_cue` 收 `show_id`、`edition_id`、`proof_id`、`starts`：若该号已有首执则返回 `played` 及首执，否则落库停用并返回 `disabled`；未实收的来件也可先停用，迟装与重投均不恢复。席端 `/show_snapshot` 增加并列的 `disabled_starts`（`[{"proof_id","local_beat"}, ...]`），不改变原有字段，供准备端在应答丢失后核对停用已落库。相交且无法确认停用时准备端记 `pending`，重投同号同窗续办。
+
 沿用项目根目录 `.pointwise-runtime.json` 的版本 1 和 `kind` 为 `cli` 的业务演练入口。`setup` 为准备命令的参数数组列表，`verify` 和 `demo` 各为一条参数数组。从根目录运行时，核验应保留 `python3 -B check_project.py` 的完整原回归及失败退出码，并通过实际 HTTP 验证新流程。演示应显示 [12,13) 获准、拍 18 实播及其场末出处。

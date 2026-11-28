@@ -28,3 +28,15 @@ def covering_gap(gaps: tuple[FilmGap, ...], start: Fraction, end: Fraction):
         if gap.start <= start < end <= gap.end:
             return gap
     return None
+
+
+def covering_gap_for_start(gaps: tuple[FilmGap, ...], durations):
+    """Return a gap covering every relation's full reading of one start.
+
+    ``durations`` is a sequence of ``(start_in_film, end_in_film)`` pairs, one
+    per frozen relation.  The same permitted gap must contain all of them.
+    """
+    for gap in gaps:
+        if all(gap.start <= begin and finish <= gap.end for begin, finish in durations):
+            return gap
+    return None

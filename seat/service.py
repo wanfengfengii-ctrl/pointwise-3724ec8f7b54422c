@@ -1,11 +1,11 @@
 import argparse
 
 from screening_runtime import ApiError, Database, fields, identifier, missing, serve
-from seat import intake, ledger, markers, receipts
+from seat import arbitration, intake, ledger, markers, receipts
 from seat.playback import play
 
 
-SCHEMA = intake.SCHEMA + markers.SCHEMA + receipts.SCHEMA + ledger.SCHEMA
+SCHEMA = intake.SCHEMA + markers.SCHEMA + receipts.SCHEMA + ledger.SCHEMA + arbitration.SCHEMA
 
 
 def _snapshot(connection, body):
@@ -19,6 +19,7 @@ class SeatService:
         '/accept_proof': (intake.accept_proof, True),
         '/accept_marker': (markers.accept_marker, True),
         '/play': (play, True),
+        '/arbitrate_cue': (arbitration.arbitrate_cue, True),
         '/show_snapshot': (_snapshot, False),
     }
 

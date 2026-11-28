@@ -42,10 +42,13 @@ def _validate_receipt(receipt, expected_sequence, accepted, seen):
 
 
 def _parse_snapshot(data, show_id, edition_id):
-    fields(
-        data, 'version', 'complete', 'show_id', 'edition_id', 'accepted_count',
+    required = [
+        'version', 'complete', 'show_id', 'edition_id', 'accepted_count',
         'receipt_count', 'accepted', 'receipts', 'attempts',
-    )
+    ]
+    if 'disabled_starts' in data:
+        required.append('disabled_starts')
+    fields(data, *required)
     if integer(data['version'], 'version') != 1 or data['complete'] is not True:
         raise invalid('snapshot is not complete')
     if (data['show_id'], data['edition_id']) != (show_id, edition_id):

@@ -1,4 +1,5 @@
-from screening_runtime import fields, identifier, integer
+from screening_runtime import fields, identifier, integer, invalid
+from seat.arbitration import is_disabled
 from seat.eligibility import decide_play
 from seat.intake import read_accepted_proof
 from seat.ledger import AttemptOutcome, record_attempt
@@ -15,6 +16,12 @@ def play(connection, data):
         return {'status': 'played', 'receipt': receipt.as_dict()}
 
     proof = read_accepted_proof(connection, proof_id)
+    if proof.starts is not None:
+        if local_beat not in proof.starts:
+            raise invalid('local_beat is not one of the reserved starts on this proof')
+        if is_disabled(connection, proof_id, local_beat):
+            return {'status': 'disabled', 'proof_id': proof_id, 'local_beat': local_beat}
+
     decision = decide_play(proof, list_markers(connection), local_beat)
     if decision.status != 'eligible':
         record_attempt(connection, AttemptOutcome(proof_id, local_beat, decision.status))

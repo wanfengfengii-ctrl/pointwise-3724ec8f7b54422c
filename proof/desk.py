@@ -7,17 +7,24 @@ from handover import archive
 from handover.session import close_show
 from narration import revisions
 from narration.scripts import put_script
-from proof import issues
+from proof import cues, issues
 from proof.dispatch import encode_proof
 from screening_runtime import ApiError, Database, fields, json_text, loopback_port, missing, serve
 
 
 EXAMPLE = Path(__file__).resolve().parent.parent / 'examples' / 'screening.json'
-SCHEMA = editions.SCHEMA + screenings.SCHEMA + revisions.SCHEMA + issues.SCHEMA + archive.SCHEMA
+SCHEMA = (
+    editions.SCHEMA + screenings.SCHEMA + revisions.SCHEMA + issues.SCHEMA
+    + cues.SCHEMA + archive.SCHEMA
+)
 
 
 def _issue(connection, body):
     return encode_proof(issues.issue_proof(connection, body))
+
+
+def _issue_dual(connection, body):
+    return encode_proof(issues.issue_dual_proof(connection, body))
 
 
 def _get_proof(connection, body):
@@ -35,8 +42,10 @@ class ProofDesk:
         '/put_film': (screenings.put_film, True),
         '/put_script': (put_script, True),
         '/issue_proof': (_issue, True),
+        '/issue_dual_proof': (_issue_dual, True),
         '/get_proof': (_get_proof, False),
         '/get_close': (_get_close, False),
+        '/get_cue': (cues.get_cue, False),
     }
 
     def __init__(self, db_path, seat_origin=None):
@@ -48,6 +57,8 @@ class ProofDesk:
     def handle_request(self, path, body):
         if path == '/close_show':
             return close_show(self.database, self.seat_origin, body)
+        if path == '/request_cue':
+            return cues.request_cue(self.database, self.seat_origin, body)
         route = self._routes.get(path)
         if route is None:
             raise missing('route')

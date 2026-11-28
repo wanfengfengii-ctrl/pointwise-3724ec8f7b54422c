@@ -49,12 +49,32 @@ python3 -B -m proof.desk serve --db proof.sqlite3 --seat-url http://127.0.0.1:87
 | `/put_film` | 准备端 | `show_id`, `edition_id`, `total_beats`, `dialogue`（`[[start,end], ...]`） | 固定绑定及归并对白 |
 | `/put_script` | 准备端 | `segment_id`, `revision_id`, `text`, `duration` | 固定稿件修订 |
 | `/issue_proof` | 准备端 | `proof_id`, `show_id`, `segment_id`, `revision_id`, `candidates`（`[{"a":1,"b":4}, ...]`） | 版本 1 冻结口述单 |
+| `/issue_dual_proof` | 准备端 | 同 `/issue_proof` 再加 `starts`（两个不同本地整数） | 版本 2 冻结双起拍口述单 |
 | `/get_proof` | 准备端 | `proof_id` | 原样领取冻结口述单 |
 | `/accept_proof` | 播放席 | `proof`（完整冻结口述单对象） | 固定实收的原号及范围 |
 | `/accept_marker` | 播放席 | `show_id`, `edition_id`, `marker_id`, `local_beat`, `film_beat` | 固定实收标记 |
 | `/play` | 播放席 | `proof_id`, `local_beat` | 实播首执或当前未播裁决 |
+| `/request_cue` | 准备端 | `show_id`, `cue_id`, `film_span` | 讲解申请的获准、待核或退回 |
+| `/get_cue` | 准备端 | `show_id`, `cue_id` | 查回最近已核实的讲解申请 |
 | `/close_show` | 准备端 | `show_id`, `book_id` | 固定场末册 |
 | `/get_close` | 准备端 | `book_id` | 原样领取场末册 |
 | `/show_snapshot` | 播放席 | `show_id` | 同一读事务内的来件、实播及未播裁决，供交班核回 |
 
 固定样例全片 16 拍，许可空档 `[8,10)`。原单 `opening` 的本地拍长为 2，候选是 `T=2t` 和 `T=t+4`。在本地第 4 拍两者都从影片第 8 拍开始，前者的末拍为 12，因此初次需要等待。正式收到本地第 1 拍对应影片第 5 拍后，只剩第二条关系，整段 `[8,10)` 可以实播。
+
+## 双起拍口述与临时讲解
+
+每场首次发行决定类型：`/issue_dual_proof` 固定为双起拍场，`/issue_proof` 固定为普通场，之后再改换类型返回 409。双起拍场只发行其一张单：同号同内容可复领，另发一单或改动已发行原单冲突。`starts` 为两个不同的本地整数，出件时归并为升序。每个起拍都须有同一个许可空档覆盖它在全部冻结关系下的整段口述，两个起拍可各用不同空档。
+
+`/play` 对双起拍单只接受名单内的起拍；其余本地拍返回 400。每张单只能实际首播一次；已在任一允许起拍首播后，原号复领都返回该首执。场末 `played` 记实际首执及其冻结口述件。
+
+路过席端的 `/arbitrate_cue` 由讲解申请内部调用：请席端持久停用指定起拍的首次出声资格。若该号已有首执则回报首执，否则落库停用；未实收的来件也能办理，因此迟装、同件重投和席端重开都不恢复停用。
+
+准备端 `/request_cue` 每场仅一次正式申请。对每个起拍，用全部冻结关系把完整口述换算进影片拍；任一关系的结果与讲解窗相交即受影响，端点相接不算。无相交时即使席端断开也获准。相交时：
+
+- 受影响起拍已实播，则退回并在 `blocking_receipt` 给出原首执（`proof_id` 与 `sequence`）。
+- 本单已在未受影响起拍首播，则一次首播资格已耗尽，仍获准；未受影响起拍继续按原条件领播。
+- 尚未首播，则须席端持久确认受影响起拍已停用，才获准；席端结果未经核实报 `pending`，此时重投同号同窗续办。
+- 同一 `cue_id` 改窗返回 409；同场第二个 `cue_id` 返回 409。终局后即使席端停机，同号同窗固定返回其结果。
+
+`affected_starts` 为升序受影响的本地拍，`blocking_receipt` 仅在退回时非空。
